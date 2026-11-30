@@ -89,6 +89,9 @@ To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
 2. Push forward. If one side spins backwards, set `INVERT_LEFT` or `INVERT_RIGHT` in `robot/config.py`.
    If left and right are swapped, swap the IN1/IN2 wires with IN3/IN4.
 3. If the robot struggles to turn in place (skid-steer 4WD needs a lot of torque), raise `MIN_DUTY` or the turn slider.
+4. **Drive straight:** if one side is faster, put the robot on the floor, drive straight forward,
+   and lower the faster side's trim (`LEFT_TRIM` / `RIGHT_TRIM`, e.g. 0.9) until it holds a line.
+   Adjust in small steps (0.03–0.05).
 
 ## Testing on a laptop (no Pi)
 

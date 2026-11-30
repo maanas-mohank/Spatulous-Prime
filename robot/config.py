@@ -25,6 +25,11 @@ INVERT_RIGHT = False
 # mapped into [MIN_DUTY, MAX_DUTY]. 4WD skid-steer needs more to turn in place.
 MIN_DUTY = 0.35
 MAX_DUTY = 1.0
+
+# Speed trim: if one side is faster, scale it down so the robot drives straight.
+# 1.0 = no change. Example: left faster than right -> LEFT_TRIM = 0.9.
+LEFT_TRIM = 1.0
+RIGHT_TRIM = 1.0
 PWM_FREQUENCY = 1000  # Hz
 
 # --- Safety

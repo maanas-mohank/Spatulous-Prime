@@ -85,6 +85,8 @@ class DriveTrain:
     def tank(self, left, right):
         """Set each side's speed, -1 (full reverse) .. 1 (full forward)."""
         left, right = _shape(left), _shape(right)
+        left *= max(0.0, min(1.0, config.LEFT_TRIM))
+        right *= max(0.0, min(1.0, config.RIGHT_TRIM))
         with self._lock:
             self._apply(self.left, -left if config.INVERT_LEFT else left)
             self._apply(self.right, -right if config.INVERT_RIGHT else right)
