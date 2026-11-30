@@ -1,0 +1,4 @@
+# On the Pi, install OpenCV, numpy, gpiozero and lgpio with apt (see README),
+# then create the venv with --system-site-packages and pip install this file.
+fastapi>=0.110
+uvicorn[standard]>=0.29

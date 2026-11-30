@@ -1,0 +1,4 @@
+# For running in mock mode on a laptop (no GPIO).
+-r requirements.txt
+opencv-python>=4.8
+numpy>=1.24

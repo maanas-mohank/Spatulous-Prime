@@ -1,0 +1,19 @@
+# Starts the robot on boot.
+# Install:  sudo cp deploy/spatulous.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now spatulous
+# Logs:     journalctl -u spatulous -f
+# Edit User= and the paths if your username or folder is different.
+[Unit]
+Description=Spatulous-Prime robot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/Spatulous-Prime
+ExecStart=/home/pi/Spatulous-Prime/.venv/bin/python -m robot.main
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

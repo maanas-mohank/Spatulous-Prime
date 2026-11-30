@@ -1,0 +1,110 @@
+"""L298N drive control for a 4WD skid-steer chassis.
+
+Each side's two motors are wired in parallel to one L298N channel, so the
+robot is driven like a tank: a left speed and a right speed, each -1..1.
+"""
+
+import logging
+import threading
+
+from robot import config
+
+log = logging.getLogger(__name__)
+
+
+class _MockMotor:
+    """Stands in for gpiozero.Motor when there is no GPIO (laptop testing)."""
+
+    def __init__(self, name):
+        self.name = name
+        self.value = 0.0
+
+    def forward(self, speed=1.0):
+        self.value = speed
+
+    def backward(self, speed=1.0):
+        self.value = -speed
+
+    def stop(self):
+        self.value = 0.0
+
+    def close(self):
+        pass
+
+
+def _make_motor(name, forward_pin, backward_pin, enable_pin):
+    if config.MOCK:
+        return _MockMotor(name)
+    try:
+        from gpiozero import Motor
+    except Exception as exc:  # gpiozero/lgpio missing -> not on a Pi
+        log.warning("gpiozero unavailable (%s); using mock motors", exc)
+        config.MOCK = True
+        return _MockMotor(name)
+
+    motor = Motor(forward=forward_pin, backward=backward_pin,
+                  enable=enable_pin, pwm=True)
+    # With an enable pin, gpiozero PWMs the enable pin; otherwise the IN pins.
+    for dev in (motor.enable_device, motor.forward_device, motor.backward_device):
+        if dev is not None and hasattr(dev, "frequency"):
+            try:
+                dev.frequency = config.PWM_FREQUENCY
+            except Exception:
+                pass  # some pin factories don't allow changing it
+    return motor
+
+
+def _shape(value):
+    """Clamp to -1..1, then map non-zero values into [MIN_DUTY, MAX_DUTY]."""
+    value = max(-1.0, min(1.0, value))
+    if abs(value) < 0.02:
+        return 0.0
+    duty = config.MIN_DUTY + (config.MAX_DUTY - config.MIN_DUTY) * abs(value)
+    return duty if value > 0 else -duty
+
+
+class DriveTrain:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.left = _make_motor("left", config.LEFT_IN1, config.LEFT_IN2, config.LEFT_ENA)
+        self.right = _make_motor("right", config.RIGHT_IN3, config.RIGHT_IN4, config.RIGHT_ENB)
+        self.left_value = 0.0
+        self.right_value = 0.0
+        self.stop()
+        log.info("Drive train ready (%s)", "MOCK" if config.MOCK else "GPIO")
+
+    @staticmethod
+    def _apply(motor, value):
+        if value > 0:
+            motor.forward(value)
+        elif value < 0:
+            motor.backward(-value)
+        else:
+            motor.stop()
+
+    def tank(self, left, right):
+        """Set each side's speed, -1 (full reverse) .. 1 (full forward)."""
+        left, right = _shape(left), _shape(right)
+        with self._lock:
+            self._apply(self.left, -left if config.INVERT_LEFT else left)
+            self._apply(self.right, -right if config.INVERT_RIGHT else right)
+            self.left_value, self.right_value = left, right
+
+    def arcade(self, throttle, turn, max_speed=1.0):
+        """Joystick-style drive: throttle forward/back, turn right(+)/left(-)."""
+        left = throttle + turn
+        right = throttle - turn
+        biggest = max(1.0, abs(left), abs(right))  # keep the ratio, don't clip
+        max_speed = max(0.0, min(1.0, max_speed))
+        self.tank(left / biggest * max_speed, right / biggest * max_speed)
+
+    def stop(self):
+        with self._lock:
+            self.left.stop()
+            self.right.stop()
+            self.left_value = self.right_value = 0.0
+
+    def close(self):
+        self.stop()
+        self.left.close()
+        self.right.close()
