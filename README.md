@@ -5,7 +5,12 @@ A 4WD Raspberry Pi 4B robot driven from a web page, with autonomous
 
 `Spatulous-Prime.ino` is the earlier ESP32 + Bluetooth version. The Pi version lives in `robot/`.
 
-**Status:** Step 1, manual driving with live video, is done. Next come the ultrasonic sensor and servo, then color tracking, then autonomy.
+**Status:**
+- Step 1, manual driving with live video: done.
+- Step 2, ultrasonic sensor on a servo with a collision guard: written, but **switched off** until
+  the sensor is wired (`SENSOR_ENABLED` in `robot/config.py`).
+- Step 3, color tracking (tap an object on the video): done.
+- Next: follow mode, where the robot drives to the tracked object.
 
 ## Hardware
 
@@ -16,7 +21,7 @@ A 4WD Raspberry Pi 4B robot driven from a web page, with autonomous
 | 5V buck converter, **3A or more** | Powers the Pi and, later, the servo |
 | L298N | Drives 4 × 12V motors as 2 channels (left pair, right pair) |
 | Lenovo 300 FHD | USB camera, run at 640×480 MJPG |
-| HC-SR04 on a 180° servo | *Next step* |
+| HC-SR04 on a 180° servo (SG90/MG90S) | Looks ahead while driving; can sweep 180° |
 
 ## Wiring
 
@@ -44,8 +49,32 @@ L298N OUT3/OUT4 ── both RIGHT motors, wired in parallel
 - If you'd rather keep the ENA/ENB jumpers on, set `LEFT_ENA` and `RIGHT_ENB` to `None` in
   `robot/config.py`. Speed control still works because the code PWMs the IN pins instead.
 - The L298N drops about 2V, so the 12V motors get about 10V. That's normal.
-- Pins are kept free for the next step: servo on GPIO18, HC-SR04 TRIG on GPIO24, and
-  ECHO on GPIO25 **through a 1kΩ/2kΩ voltage divider** (ECHO outputs 5V, and Pi pins are 3.3V only).
+### Ultrasonic sensor and servo
+
+| Wire | Goes to |
+|---|---|
+| HC-SR04 VCC | 5V (buck converter output) |
+| HC-SR04 GND | GND |
+| HC-SR04 TRIG | GPIO24 (physical pin 18) |
+| HC-SR04 ECHO | **through the voltage divider** to GPIO25 (physical pin 22) |
+| Servo red (+) | 5V **straight from the buck converter**, not the Pi's 5V pin |
+| Servo brown/black (−) | GND |
+| Servo orange/yellow (signal) | GPIO18 (physical pin 12) |
+
+**⚠️ The ECHO pin outputs 5V and the Pi's pins only take 3.3V.** Build this divider or you can damage the Pi:
+
+```
+HC-SR04 ECHO ──[ 1kΩ ]──┬── GPIO25 (pin 22)
+                        │
+                     [ 2kΩ ]      (two 1kΩ in series also works)
+                        │
+                       GND
+```
+
+**Mounting:** the servo's 90° position should point the sensor straight ahead, with 0° to the
+robot's right and 180° to its left. To set this up: put the page in **Aim** mode and set the angle
+to 90, then push the servo horn on so the sensor faces forward. If 0° points left, set
+`SERVO_INVERT = True` in `robot/config.py`. If 90° is slightly off, use `SERVO_TRIM_DEG`.
 
 ## Install on the Pi
 
@@ -82,6 +111,33 @@ To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
 - **E-STOP** locks the motors until you tap it again.
 - **Safety:** the motors stop if no command arrives for 0.3 s (Wi-Fi drop, tab closed or
   switched away) or when the page disconnects.
+- **Color tracking:** tap a colored object on the video. The robot learns its color and draws
+  a box around it as it moves. The dashed line marks the center of the picture, and the colored
+  line shows how far off-center the object is, which is what steering will use. The panel shows:
+  - **Offset:** how far left or right of center the object is.
+  - **Size:** how much of the picture the object fills. Bigger means closer.
+  - **Tracker:** how many frames per second the tracker is processing.
+
+  **Show mask** swaps the video for what the tracker actually sees: white is "matches the
+  target color". Use it to check why something isn't being tracked. **Clear target** stops tracking.
+  - Works best with vibrant colors (red, blue, green, yellow, orange) on a grey or neutral floor.
+    Grey, white and black can't be tracked, because they have no color to lock on to.
+  - Similar colors (red vs orange) are told apart, but blocks of *exactly* the same color are
+    not. The tracker sticks with whichever block it was already following.
+  - If it misses parts of the object, or picks up too much of the room, tune `TRACK_MIN_SAT` and
+    `TRACK_HUE_MARGIN` in `robot/config.py`.
+- **Distance sensor** (only when `SENSOR_ENABLED = True`): the page shows the distance ahead (also on the video) and a radar view.
+  - **Front:** the sensor looks straight ahead. This is the default.
+  - **Sweep:** the servo scans 0–180° and draws a map of what's around. It takes about 2 s per pass.
+  - **Aim:** point the sensor with a slider.
+  - Whenever you drive forward, the sensor turns to look ahead, whatever the mode.
+- **Collision guard** (on by default): forward speed drops below 60 cm, and forward driving is
+  blocked below 25 cm ("BLOCKED" shows on the video). Turning and reversing always work, so you
+  can steer away. Untick it to push things on purpose. Distances are set by `GUARD_STOP_CM` and
+  `GUARD_SLOW_CM`.
+- **Sensor limits:** ultrasonic sensors can miss thin things (chair legs), soft things (fabric,
+  curtains) and walls hit at a shallow angle. **A disconnected ECHO wire reads as "clear"**, so
+  test it with your hand before trusting it.
 
 ## First-drive checklist
 
@@ -102,14 +158,23 @@ ROBOT_MOCK=1 python -m robot.main        # PowerShell: $env:ROBOT_MOCK=1; python
 
 The motors are simulated. The page shows "mock motors", and the left/right bars show what the motors would do.
 
+Add `ROBOT_FAKE_CAMERA=1` to replace the camera with a moving scene of colored blocks on a grey
+floor, so you can try color tracking without the robot.
+
 ## Layout
 
 ```
 robot/
 ├── config.py           pins, speeds, timeouts
 ├── main.py             entry point
-├── hardware/motors.py  L298N tank drive (with mock mode)
-├── vision/camera.py    USB camera capture thread
+├── hardware/
+│   ├── motors.py       L298N tank drive (with mock mode)
+│   ├── ultrasonic.py   HC-SR04 readings (kernel-timestamped echo)
+│   ├── servo.py        sensor servo
+│   └── ranger.py       sensor thread: front / sweep / aim modes
+├── vision/
+│   ├── camera.py       USB camera capture thread (or a fake scene for testing)
+│   └── tracker.py      color tracking: learn a color from a tap, find it every frame
 └── web/
     ├── server.py       FastAPI: page, /video MJPEG, /ws controls, watchdog
     └── static/index.html

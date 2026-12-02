@@ -59,6 +59,41 @@
   .bar .mid { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
   .bar span { position: absolute; bottom: 4px; width: 100%; text-align: center; font-size: 12px; color: var(--muted); }
   .hint { color: var(--muted); font-size: 12px; text-align: center; margin: 0; }
+
+  #track { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  .overlay { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; pointer-events: none; }
+
+  .target-row { display: flex; align-items: center; gap: 10px; }
+  .swatch { width: 28px; height: 28px; border-radius: 6px; border: 2px solid var(--line); flex: none;
+    background: repeating-linear-gradient(45deg, #1b2027 0 4px, #232a33 4px 8px); }
+  #targetText { font-size: 14px; }
+  #targetMsg { font-size: 12px; margin: 8px 0 0; min-height: 1em; color: var(--muted); }
+  #targetMsg.bad { color: var(--danger); } #targetMsg.good { color: var(--ok); }
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+  .metric { background: #14181d; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .metric span { display: block; font-size: 11px; color: var(--muted); }
+  .metric b { font-variant-numeric: tabular-nums; }
+  .btn-row { display: flex; gap: 6px; margin-top: 10px; }
+  .btn { flex: 1; padding: 8px 0; border-radius: 6px; border: 1px solid var(--line); background: #14181d;
+    color: var(--text); font: inherit; cursor: pointer; }
+  .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .chip { font: 600 14px/1 system-ui, sans-serif; padding: 6px 10px; border-radius: 6px;
+    background: rgba(0,0,0,.6); color: #fff; }
+  .chip.blocked { background: var(--danger); }
+
+  .sensor-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  .dist { font-size: 28px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .dist small { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .dist.near { color: var(--warn); } .dist.stop { color: var(--danger); } .dist.clear { color: var(--ok); }
+  #radar { width: 100%; height: auto; display: block; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 10px 0 6px; }
+  .seg button { padding: 8px 0; border-radius: 6px; border: 1px solid var(--line); background: #14181d;
+    color: var(--text); font: inherit; cursor: pointer; }
+  .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .toggle { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px;
+    justify-content: flex-start; margin-top: 8px; cursor: pointer; }
+  .toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
   kbd { background: #14181d; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11px; }
 </style>
 </head>
@@ -72,7 +107,11 @@
 </header>
 
 <main>
-  <div class="video"><img id="video" src="/video" alt="Robot camera"></div>
+  <div class="video">
+    <img id="video" src="/video" alt="Robot camera">
+    <canvas id="track" aria-label="Tap an object to track it"></canvas>
+    <div class="overlay"><span id="distChip" class="chip" hidden>– cm</span><span id="blockedChip" class="chip blocked" hidden>BLOCKED</span></div>
+  </div>
 
   <div class="controls">
     <button id="estop">E-STOP</button>
@@ -80,6 +119,41 @@
     <div class="panel">
       <div id="joy" class="joy"><div id="knob" class="knob"></div></div>
       <p class="hint" style="margin-top:10px">Drag the stick, or use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows. <kbd>Space</kbd> = stop.</p>
+    </div>
+
+    <div class="panel">
+      <div class="target-row">
+        <div id="swatch" class="swatch"></div>
+        <div id="targetText">Tap a block on the video to track it</div>
+      </div>
+      <p id="targetMsg"></p>
+      <div class="metrics">
+        <div class="metric"><span>Offset</span><b id="mOffset">–</b></div>
+        <div class="metric"><span>Size</span><b id="mSize">–</b></div>
+        <div class="metric"><span>Tracker</span><b id="mFps">–</b></div>
+      </div>
+      <div class="btn-row">
+        <button id="clearTarget" class="btn" disabled>Clear target</button>
+        <button id="maskBtn" class="btn" disabled>Show mask</button>
+      </div>
+    </div>
+
+    <div class="panel" id="sensorPanel" hidden>
+      <div class="sensor-head">
+        <span class="hint" style="text-align:left">Distance ahead</span>
+        <span id="dist" class="dist">–</span>
+      </div>
+      <canvas id="radar" width="600" height="320"></canvas>
+      <div class="seg" id="modes">
+        <button data-mode="front" class="on">Front</button>
+        <button data-mode="sweep">Sweep</button>
+        <button data-mode="aim">Aim</button>
+      </div>
+      <div id="aimRow" hidden>
+        <label>Sensor angle <b id="aimVal">90°</b></label>
+        <input id="aim" type="range" min="0" max="180" value="90" step="5">
+      </div>
+      <label class="toggle"><input id="guard" type="checkbox" checked> Collision guard (stops forward driving near obstacles)</label>
     </div>
 
     <div class="panel">
@@ -110,11 +184,14 @@
     ws.onclose = () => { setPill($("conn"), "offline", "bad"); setTimeout(connect, 1000); };
     ws.onmessage = (e) => {
       const s = JSON.parse(e.data);
+      if (s.type === "target_result") { showTargetMsg(s.message, s.ok); return; }
       if (s.type !== "status") return;
+      renderTrack(s.track);
       setPill($("cam"), s.camera ? `camera ${s.fps} fps` : "no camera", s.camera ? "ok" : "bad");
       $("mock").hidden = !s.mock;
       estop = s.estop; renderEstop();
       showBar("L", s.left); showBar("R", s.right);
+      renderSensor(s);
     };
   }
   const send = (obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
@@ -195,12 +272,179 @@
     send({ type: "estop", on: estop }); renderEstop();
   });
 
+  // ---------- Color tracking ----------
+  const trackCanvas = $("track"), videoEl = $("video");
+  let track = null, tapMark = null, showMask = false;
+
+  // Where the picture actually sits inside the video box (object-fit: contain).
+  function imageRect() {
+    const box = trackCanvas.getBoundingClientRect();
+    const iw = videoEl.naturalWidth || 4, ih = videoEl.naturalHeight || 3;
+    const scale = Math.min(box.width / iw, box.height / ih);
+    const w = iw * scale, h = ih * scale;
+    return { box, x: (box.width - w) / 2, y: (box.height - h) / 2, w, h };
+  }
+
+  trackCanvas.addEventListener("pointerdown", (e) => {
+    const r = imageRect();
+    const x = (e.clientX - r.box.left - r.x) / r.w, y = (e.clientY - r.box.top - r.y) / r.h;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    tapMark = { x, y, t: performance.now() };
+    showTargetMsg("Sampling color…", null);
+    send({ type: "target", x, y });
+  });
+
+  function showTargetMsg(text, ok) {
+    $("targetMsg").textContent = text;
+    $("targetMsg").className = ok === true ? "good" : ok === false ? "bad" : "";
+  }
+
+  function renderTrack(t) {
+    track = t;
+    const active = t && t.active;
+    $("swatch").style.background = active ? t.color : "";
+    $("targetText").textContent = !active ? "Tap a block on the video to track it"
+      : t.found ? "Tracking" : `Lost for ${t.lost_for} s – searching the picture…`;
+    $("mOffset").textContent = active && t.found
+      ? (Math.abs(t.cx) < 0.05 ? "centered" : `${Math.round(Math.abs(t.cx) * 100)}% ${t.cx < 0 ? "left" : "right"}`) : "–";
+    $("mSize").textContent = active && t.found ? (t.area * 100).toFixed(1) + "%" : "–";
+    $("mFps").textContent = active ? `${t.fps} fps` : "–";
+    $("clearTarget").disabled = !active;
+    $("maskBtn").disabled = !active;
+    if (!active && showMask) toggleMask(false);
+  }
+
+  function drawTrack() {
+    const dpr = window.devicePixelRatio || 1, r = imageRect();
+    const W = Math.round(r.box.width * dpr), H = Math.round(r.box.height * dpr);
+    if (trackCanvas.width !== W || trackCanvas.height !== H) { trackCanvas.width = W; trackCanvas.height = H; }
+    const g = trackCanvas.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, r.box.width, r.box.height);
+    const X = (nx) => r.x + nx * r.w, Y = (ny) => r.y + ny * r.h;
+
+    if (track && track.active) {
+      // centre line + where the target is, so you can see the steering error
+      g.strokeStyle = "rgba(255,255,255,.35)"; g.setLineDash([6, 6]); g.lineWidth = 1;
+      g.beginPath(); g.moveTo(X(0.5), r.y); g.lineTo(X(0.5), r.y + r.h); g.stroke(); g.setLineDash([]);
+      if (track.found && track.box) {
+        const [bx, by, bw, bh] = track.box;
+        g.lineWidth = 4; g.strokeStyle = "rgba(0,0,0,.6)"; g.strokeRect(X(bx), Y(by), bw * r.w, bh * r.h);
+        g.lineWidth = 2; g.strokeStyle = "#fff"; g.strokeRect(X(bx), Y(by), bw * r.w, bh * r.h);
+        const tx = X((track.cx + 1) / 2), ty = Y((track.cy + 1) / 2);
+        g.strokeStyle = track.color; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(X(0.5), ty); g.lineTo(tx, ty); g.stroke();
+        g.beginPath(); g.arc(tx, ty, 6, 0, 2 * Math.PI); g.fillStyle = track.color; g.fill();
+        g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
+      } else {
+        g.font = "600 15px system-ui"; g.textAlign = "center";
+        g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(X(0.5) - 110, r.y + r.h - 44, 220, 30);
+        g.fillStyle = "#f5a524"; g.fillText("Target not in view", X(0.5), r.y + r.h - 24);
+      }
+    }
+    if (tapMark) {  // little ripple where you tapped
+      const age = (performance.now() - tapMark.t) / 600;
+      if (age > 1) tapMark = null;
+      else {
+        g.strokeStyle = `rgba(255,255,255,${1 - age})`; g.lineWidth = 2;
+        g.beginPath(); g.arc(X(tapMark.x), Y(tapMark.y), 8 + age * 24, 0, 2 * Math.PI); g.stroke();
+      }
+    }
+    requestAnimationFrame(drawTrack);
+  }
+  requestAnimationFrame(drawTrack);
+
+  function toggleMask(on) {
+    showMask = on;
+    videoEl.src = (on ? "/mask?" : "/video?") + Date.now();
+    $("maskBtn").classList.toggle("on", on);
+    $("maskBtn").textContent = on ? "Show camera" : "Show mask";
+  }
+  $("maskBtn").addEventListener("click", () => toggleMask(!showMask));
+  $("clearTarget").addEventListener("click", () => { send({ type: "target_clear" }); showTargetMsg("", null); });
+
+  // ---------- Ultrasonic sensor ----------
+  const RADAR_MAX_CM = 200;
+  let aimDragging = false;
+
+  function renderSensor(s) {
+    const r = s.ranger;
+    $("sensorPanel").hidden = !r;
+    $("distChip").hidden = !r;
+    $("blockedChip").hidden = !s.blocked;
+    if (!r) return;  // sensor disabled in config
+    const d = r.front_cm;
+    const cls = d == null ? "" : d <= s.guard_stop ? "stop" : d < s.guard_slow ? "near" : "clear";
+    $("dist").className = "dist " + cls;
+    $("dist").innerHTML = d == null ? "–" : `${d >= 300 ? "300+" : Math.round(d)} <small>cm</small>`;
+    $("distChip").textContent = d == null ? "– cm" : `${d >= 300 ? "300+" : Math.round(d)} cm`;
+    $("blockedChip").hidden = !s.blocked;
+    $("guard").checked = s.guard;
+    for (const b of $("modes").children) b.classList.toggle("on", b.dataset.mode === r.mode);
+    $("aimRow").hidden = r.mode !== "aim";
+    if (!aimDragging) { $("aim").value = r.aim; $("aimVal").textContent = Math.round(r.aim) + "°"; }
+    drawRadar(r, s.guard_stop, s.guard_slow);
+  }
+
+  function drawRadar(r, stopCm, slowCm) {
+    const c = $("radar"), g = c.getContext("2d");
+    const W = c.width, H = c.height, cx = W / 2, cy = H - 16, R = Math.min(cx - 10, cy - 10);
+    const pt = (deg, cm) => {
+      const k = Math.min(cm, RADAR_MAX_CM) / RADAR_MAX_CM * R, a = deg * Math.PI / 180;
+      return [cx + k * Math.cos(a), cy - k * Math.sin(a)];
+    };
+    g.clearRect(0, 0, W, H);
+
+    // guard zones
+    for (const [cm, col] of [[slowCm, "rgba(245,165,36,.10)"], [stopCm, "rgba(239,68,68,.18)"]]) {
+      g.beginPath(); g.moveTo(cx, cy);
+      g.arc(cx, cy, cm / RADAR_MAX_CM * R, Math.PI, 2 * Math.PI); g.closePath();
+      g.fillStyle = col; g.fill();
+    }
+    // range rings + labels
+    g.strokeStyle = "#2c333d"; g.fillStyle = "#8a94a3"; g.font = "18px system-ui"; g.lineWidth = 1.5;
+    for (const cm of [50, 100, 150, 200]) {
+      g.beginPath(); g.arc(cx, cy, cm / RADAR_MAX_CM * R, Math.PI, 2 * Math.PI); g.stroke();
+      g.fillText(cm + "", cx + cm / RADAR_MAX_CM * R - 30, cy + 2 - 4);
+    }
+    for (const deg of [0, 45, 90, 135, 180]) {
+      const [x, y] = pt(deg, RADAR_MAX_CM); g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke();
+    }
+    // readings: outline + dots
+    if (r.scan.length) {
+      g.beginPath(); g.moveTo(cx, cy);
+      for (const [deg, cm] of r.scan) { const [x, y] = pt(deg, cm); g.lineTo(x, y); }
+      g.closePath(); g.fillStyle = "rgba(77,163,255,.15)"; g.fill();
+      for (const [deg, cm] of r.scan) {
+        const [x, y] = pt(deg, cm);
+        g.beginPath(); g.arc(x, y, 6, 0, 2 * Math.PI);
+        g.fillStyle = cm <= stopCm ? "#ef4444" : cm < slowCm ? "#f5a524" : "#4da3ff"; g.fill();
+      }
+    }
+    // where the sensor points now
+    if (r.angle != null) {
+      const [x, y] = pt(r.angle, RADAR_MAX_CM);
+      g.strokeStyle = "#3ecf8e"; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke();
+    }
+    g.fillStyle = "#e6e9ee"; g.beginPath(); g.arc(cx, cy, 8, 0, 2 * Math.PI); g.fill();
+  }
+
+  for (const b of $("modes").children) {
+    b.addEventListener("click", () => send({ type: "ranger", mode: b.dataset.mode, angle: +$("aim").value }));
+  }
+  $("aim").addEventListener("input", () => {
+    aimDragging = true; $("aimVal").textContent = $("aim").value + "°";
+    send({ type: "ranger", mode: "aim", angle: +$("aim").value });
+  });
+  $("aim").addEventListener("change", () => (aimDragging = false));
+  $("guard").addEventListener("change", () => send({ type: "guard", on: $("guard").checked }));
+
   // ---------- Sliders ----------
   $("speed").oninput = () => ($("speedVal").textContent = $("speed").value + "%");
   $("turnGain").oninput = () => ($("turnVal").textContent = $("turnGain").value + "%");
 
   // Reconnect the video if the stream drops.
-  $("video").onerror = () => setTimeout(() => ($("video").src = "/video?" + Date.now()), 1000);
+  $("video").onerror = () => setTimeout(() => ($("video").src = (showMask ? "/mask?" : "/video?") + Date.now()), 1000);
 
   connect();
 })();

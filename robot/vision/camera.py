@@ -6,6 +6,7 @@ placeholder image is produced instead so the website still works.
 """
 
 import logging
+import math
 import platform
 import threading
 import time
@@ -28,6 +29,7 @@ class Camera:
         self._cap = None
         self.online = False
         self.fps = 0.0
+        self.frame_id = 0  # increments with every new frame
 
     # -- lifecycle -------------------------------------------------------
     def start(self):
@@ -85,10 +87,42 @@ class Camera:
             with self._lock:
                 self._frame = frame
                 self._jpeg = buf.tobytes()
+                self.frame_id += 1
+
+    def _fake_scene(self):
+        """Grey floor with colored blocks; the red one wanders and grows/shrinks."""
+        w, h = config.CAMERA_WIDTH, config.CAMERA_HEIGHT
+        t = time.monotonic()
+        img = np.full((h, w, 3), 128, np.uint8)
+        noise = np.random.randint(-12, 13, (h // 8, w // 8, 1), dtype=np.int16)
+        img = np.clip(img + cv2.resize(noise, (w, h))[..., None], 0, 255).astype(np.uint8)
+        size = int(50 + 30 * math.sin(t / 3))
+        cx = int(w / 2 + w * 0.3 * math.sin(t / 2))
+        cy = int(h * 0.6 + h * 0.1 * math.sin(t / 1.3))
+        blocks = [
+            ((cx, cy), size, (40, 40, 220)),           # red, moving
+            ((110, 120), 40, (220, 90, 30)),           # blue
+            ((520, 380), 45, (30, 210, 230)),          # yellow
+            ((560, 110), 35, (40, 140, 245)),          # orange
+        ]
+        for (x, y), s, color in blocks:
+            cv2.rectangle(img, (x - s // 2, y - s // 2), (x + s // 2, y + s // 2), color, -1)
+        return img
 
     def _loop(self):
         next_retry = 0.0
         frames, t0 = 0, time.monotonic()
+        if config.FAKE_CAMERA:
+            log.info("Using a fake camera scene")
+            while self._running:
+                self.online = True
+                self._publish(self._fake_scene())
+                frames += 1
+                if time.monotonic() - t0 >= 1.0:
+                    self.fps = frames / (time.monotonic() - t0)
+                    frames, t0 = 0, time.monotonic()
+                time.sleep(1 / config.CAMERA_FPS)
+            return
         while self._running:
             if self._cap is None and time.monotonic() >= next_retry:
                 self._cap = self._open()
