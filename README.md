@@ -10,7 +10,7 @@ A 4WD Raspberry Pi 4B robot driven from a web page, with autonomous
 - Step 2, ultrasonic sensor on a servo with a collision guard: written, but **switched off** until
   the sensor is wired (`SENSOR_ENABLED` in `robot/config.py`).
 - Step 3, color tracking (tap an object on the video): done.
-- Next: follow mode, where the robot drives to the tracked object.
+- Step 4, follow mode (the robot drives to the tracked object by itself): done.
 
 ## Hardware
 
@@ -126,6 +126,29 @@ To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
     not. The tracker sticks with whichever block it was already following.
   - If it misses parts of the object, or picks up too much of the room, tune `TRACK_MIN_SAT` and
     `TRACK_HUE_MARGIN` in `robot/config.py`.
+- **Follow mode:** with a target locked, press **Start follow** and the robot drives to it.
+  "FOLLOW" shows on the video, along with what it's doing:
+
+  | State | What the robot does |
+  |---|---|
+  | Driving to target | Steers to keep the target centered and drives toward it, slowing as it gets bigger. If the target is far to one side, it turns in place first. |
+  | Arrived | Stops once the target fills the "Stop when target fills" size (default 4%). It turns to keep facing the target if it slides sideways. |
+  | Lost it, turning back | Briefly turns toward the side where the target was last seen. |
+  | Searching | Turns in short steps, pausing to look. Gives up after 25 s. |
+
+  - **Stopping distance:** hold a block where you want the robot to stop and read **Size** in
+    the panel, then set the slider to that. The "Size now vs. stop size" bar fills up as the robot
+    gets closer. The default can be changed with `FOLLOW_ARRIVE_AREA` in `robot/config.py`.
+  - **Speed** comes from the Max speed slider, and you can change it while following.
+  - **Follow mode stops** if you touch the joystick or keys, press Space, Stop follow or
+    E-STOP, clear the target, leave or hide the page, or if the phone's connection drops (the
+    page pings the robot 3 times a second). It also stops if the camera stops sending pictures.
+  - **There's no obstacle avoidance without the ultrasonic sensor.** Test in an open space.
+    With `SENSOR_ENABLED = True`, the collision guard also limits follow mode.
+  - **Tuning** (in `robot/config.py`):
+    - If it overshoots or wobbles side to side, lower `FOLLOW_TURN_GAIN`.
+    - If it doesn't rotate when turning in place, raise `FOLLOW_MIN_PIVOT`.
+    - If searching turns too far between looks, shorten `FOLLOW_SEARCH_STEP`.
 - **Distance sensor** (only when `SENSOR_ENABLED = True`): the page shows the distance ahead (also on the video) and a radar view.
   - **Front:** the sensor looks straight ahead. This is the default.
   - **Sweep:** the servo scans 0–180° and draws a map of what's around. It takes about 2 s per pass.
@@ -172,6 +195,7 @@ robot/
 │   ├── ultrasonic.py   HC-SR04 readings (kernel-timestamped echo)
 │   ├── servo.py        sensor servo
 │   └── ranger.py       sensor thread: front / sweep / aim modes
+├── brain/follow.py     follow mode: search / approach / arrived / lost
 ├── vision/
 │   ├── camera.py       USB camera capture thread (or a fake scene for testing)
 │   └── tracker.py      color tracking: learn a color from a tap, find it every frame

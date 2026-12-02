@@ -154,7 +154,7 @@ class Tracker:
     @staticmethod
     def _empty():
         return {"active": False, "found": False, "cx": 0.0, "cy": 0.0, "area": 0.0,
-                "box": None, "color": None}
+                "box": None, "color": None, "updated": 0.0}
 
     def process(self, frame, target):
         hsv = _prepare(frame)
@@ -179,7 +179,7 @@ class Tracker:
                 best, best_score = (c, area, x, y, w, h), score
 
         result = self._empty()
-        result.update(active=True, color=target.hex())
+        result.update(active=True, color=target.hex(), updated=time.monotonic())
         if best is not None:
             c, area, x, y, w, h = best
             m = cv2.moments(c)

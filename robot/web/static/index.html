@@ -78,6 +78,17 @@
     color: var(--text); font: inherit; cursor: pointer; }
   .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn:disabled { opacity: .45; cursor: default; }
+
+  .follow { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+  #followBtn { width: 100%; padding: 12px 0; font-weight: 700; font-size: 16px;
+    background: var(--ok); border-color: var(--ok); color: #0b1f15; }
+  #followBtn.stop { background: var(--warn); border-color: var(--warn); color: #111; }
+  #followBtn:disabled { background: #14181d; border-color: var(--line); color: var(--muted); }
+  #followState { font-size: 13px; margin: 8px 0 10px; min-height: 1.2em; color: var(--muted); }
+  .progress { position: relative; height: 8px; border-radius: 4px; background: #14181d;
+    border: 1px solid var(--line); margin-top: 6px; overflow: hidden; }
+  #arriveBar { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+  .chip.follow { background: var(--ok); color: #0b1f15; }
   .chip { font: 600 14px/1 system-ui, sans-serif; padding: 6px 10px; border-radius: 6px;
     background: rgba(0,0,0,.6); color: #fff; }
   .chip.blocked { background: var(--danger); }
@@ -110,7 +121,7 @@
   <div class="video">
     <img id="video" src="/video" alt="Robot camera">
     <canvas id="track" aria-label="Tap an object to track it"></canvas>
-    <div class="overlay"><span id="distChip" class="chip" hidden>– cm</span><span id="blockedChip" class="chip blocked" hidden>BLOCKED</span></div>
+    <div class="overlay"><span id="distChip" class="chip" hidden>– cm</span><span id="blockedChip" class="chip blocked" hidden>BLOCKED</span><span id="followChip" class="chip follow" hidden></span></div>
   </div>
 
   <div class="controls">
@@ -135,6 +146,14 @@
       <div class="btn-row">
         <button id="clearTarget" class="btn" disabled>Clear target</button>
         <button id="maskBtn" class="btn" disabled>Show mask</button>
+      </div>
+      <div class="follow">
+        <button id="followBtn" class="btn" disabled>Start follow</button>
+        <div id="followState">Lock on to a target, then press Start follow.</div>
+        <label>Stop when target fills <b id="arriveVal">4%</b></label>
+        <input id="arrive" type="range" min="1" max="25" step="0.5" value="4">
+        <label style="margin-top:6px">Size now vs. stop size</label>
+        <div class="progress"><div id="arriveBar"></div></div>
       </div>
     </div>
 
@@ -184,9 +203,10 @@
     ws.onclose = () => { setPill($("conn"), "offline", "bad"); setTimeout(connect, 1000); };
     ws.onmessage = (e) => {
       const s = JSON.parse(e.data);
-      if (s.type === "target_result") { showTargetMsg(s.message, s.ok); return; }
+      if (s.type === "target_result" || s.type === "follow_result") { showTargetMsg(s.message, s.ok); return; }
       if (s.type !== "status") return;
       renderTrack(s.track);
+      renderFollow(s.follow, s.track);
       setPill($("cam"), s.camera ? `camera ${s.fps} fps` : "no camera", s.camera ? "ok" : "bad");
       $("mock").hidden = !s.mock;
       estop = s.estop; renderEstop();
@@ -362,6 +382,45 @@
   }
   $("maskBtn").addEventListener("click", () => toggleMask(!showMask));
   $("clearTarget").addEventListener("click", () => { send({ type: "target_clear" }); showTargetMsg("", null); });
+
+  // ---------- Follow mode ----------
+  let following = false, arriveSynced = false;
+  const arriveFrac = () => $("arrive").value / 100;
+
+  function renderFollow(f, t) {
+    if (!f) return;
+    following = f.on;
+    if (!arriveSynced) {  // start from the robot's configured default
+      $("arrive").value = (f.arrive * 100).toFixed(1); arriveSynced = true;
+      $("arriveVal").textContent = (+$("arrive").value) + "%";
+    }
+    const active = t && t.active;
+    const btn = $("followBtn");
+    btn.disabled = !active && !f.on;
+    btn.textContent = f.on ? "Stop follow" : "Start follow";
+    btn.classList.toggle("stop", f.on);
+    $("followState").textContent = f.on ? f.label + "…"
+      : f.reason ? `Not following: ${f.reason}.` : active ? "Ready. Press Start follow." : "Lock on to a target, then press Start follow.";
+    $("followState").style.color = f.on ? "var(--ok)" : "";
+    $("followChip").hidden = !f.on;
+    $("followChip").textContent = "FOLLOW · " + f.label;
+    const ratio = active && t.found ? Math.min(1, t.area / arriveFrac()) : 0;
+    $("arriveBar").style.width = (ratio * 100) + "%";
+    $("arriveBar").style.background = ratio >= 1 ? "var(--ok)" : "var(--accent)";
+  }
+
+  $("followBtn").addEventListener("click", () => {
+    if (following) send({ type: "follow", on: false });
+    else send({ type: "follow", on: true, speed: $("speed").value / 100, arrive: arriveFrac() });
+  });
+  $("arrive").addEventListener("input", () => {
+    $("arriveVal").textContent = (+$("arrive").value) + "%";
+    send({ type: "follow_cfg", arrive: arriveFrac() });
+  });
+  $("speed").addEventListener("input", () => send({ type: "follow_cfg", speed: $("speed").value / 100 }));
+
+  // Heartbeat: follow mode stops if the robot stops hearing from this page.
+  setInterval(() => send({ type: "ping" }), 300);
 
   // ---------- Ultrasonic sensor ----------
   const RADAR_MAX_CM = 200;

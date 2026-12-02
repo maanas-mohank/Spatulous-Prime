@@ -78,6 +78,21 @@ TRACK_MIN_VAL = 60       # 0..255; ignore very dark pixels
 TRACK_HUE_MARGIN = 6     # extra hue tolerance on top of what the tap patch shows
 TRACK_MIN_AREA = 0.0015  # smallest blob, as a fraction of the frame (~115 px)
 
+# --- Follow mode (drive to the tracked object)
+FOLLOW_ARRIVE_AREA = 0.04  # stop when the object fills this much of the frame
+                           # (adjustable on the page; ~4% = a 5 cm block at ~25 cm)
+FOLLOW_TURN_GAIN = 0.9     # steering strength per unit of off-centre (cx)
+FOLLOW_MAX_TURN = 0.6      # cap on steering while approaching
+FOLLOW_MIN_PIVOT = 0.4     # smallest turn command that actually rotates a 4WD in place
+FOLLOW_PIVOT_CX = 0.5      # further off-centre than this: stop and turn in place first
+FOLLOW_LOST_HOLD = 0.4     # s: brief dropouts (blur) -> just pause
+FOLLOW_LOST_TURN = 1.5     # s: then turn toward where it was last seen
+FOLLOW_SEARCH_TURN = 0.55  # turn strength while searching
+FOLLOW_SEARCH_STEP = 0.3   # s of turning per search step...
+FOLLOW_SEARCH_PAUSE = 0.6  # s ...then pause so the camera gets a sharp look
+FOLLOW_SEARCH_TIMEOUT = 25 # s without seeing the target -> give up and stop
+FOLLOW_HEARTBEAT_TIMEOUT = 1.0  # s without hearing from the page -> stop following
+
 # --- Web server
 HOST = "0.0.0.0"
 PORT = int(os.environ.get("ROBOT_PORT", "8000"))
