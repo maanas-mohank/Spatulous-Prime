@@ -42,7 +42,8 @@ PWM_FREQUENCY = 1000  # Hz
 #             when the robot can't turn in place on your floor.
 #   "pivot" - sharp turns spin in place (one side forward, the other back).
 TURN_STYLE = "arc"
-ARC_INNER = 0.3      # inner side speed as a fraction of the outer side (0 = stopped)
+ARC_INNER = 0.15     # inner side power as a fraction of the outer side (0 = stopped).
+                     # Exact: not raised to MIN_DUTY. Lower = tighter turn.
 ARC_OUTER_MIN = 0.9  # outer side power in a sharp arc (needs a lot to drag the inner wheels)
 
 # Pivot style only: spins always get at least this duty (1.0 = full power).

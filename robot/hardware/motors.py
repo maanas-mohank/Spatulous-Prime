@@ -89,7 +89,10 @@ class DriveTrain:
 
     def tank(self, left, right):
         """Set each side's speed, -1 (full reverse) .. 1 (full forward)."""
-        left, right = _shape(left), _shape(right)
+        self._set_duty(_shape(left), _shape(right))
+
+    def _set_duty(self, left, right):
+        """Apply final duty cycles (-1..1) to each side, after MIN_DUTY shaping."""
         # Turning in place (sides in opposite directions) drags a 4WD chassis
         # sideways and needs far more power than driving straight: boost it.
         if left * right < 0:
@@ -112,15 +115,18 @@ class DriveTrain:
         max_speed = max(0.0, min(1.0, max_speed))
         left, right = left / biggest * max_speed, right / biggest * max_speed
         if config.TURN_STYLE == "arc" and turn and left * right <= 0:
-            left, right = self._arc(throttle, turn, max(abs(left), abs(right)))
+            self._set_duty(*self._arc(throttle, turn, max(abs(left), abs(right))))
+            return
         self.tank(left, right)
 
     @staticmethod
     def _arc(throttle, turn, magnitude):
         """Turn a spin (sides in opposite directions) into an arc: the outer
-        side drives, the inner side follows slowly in the same direction."""
+        side drives, the inner side follows slowly in the same direction.
+        Returns final duties: the inner side deliberately skips MIN_DUTY, so
+        ARC_INNER = 0.15 really means ~15% (a tight turn)."""
         direction = -1.0 if throttle < 0 else 1.0
-        outer = direction * max(magnitude, config.ARC_OUTER_MIN)
+        outer = direction * max(_shape(magnitude), config.ARC_OUTER_MIN)
         inner = outer * config.ARC_INNER
         # Turning right going forward: the left side is the outer side.
         return (outer, inner) if turn > 0 else (inner, outer)

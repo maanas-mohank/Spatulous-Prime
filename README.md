@@ -171,11 +171,13 @@ To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
    (it's `True` for this robot). This setting swaps which L298N channel counts as the left side.
 4. **Turning:** spinning in place drags a 4WD chassis sideways, and on this robot's floor it can't
    manage that even at full power. So `TURN_STYLE = "arc"` (the default) never spins on the spot.
-   A sharp turn becomes a forward arc: the outer side runs at about 90% (`ARC_OUTER_MIN`), and the
-   inner side runs slower in the same direction. Pressing only left or right therefore moves the
-   robot forward in a curve, and reverse + left/right curves backwards.
-   - For **tighter turns**, lower `ARC_INNER` (0.3 by default; 0 stops the inner wheels completely).
-     If the robot stops turning at that setting, raise it again.
+   A sharp turn becomes a forward arc: the outer side runs at 90–100% (`ARC_OUTER_MIN`), and the
+   inner side runs at `ARC_INNER` of that, in the same direction. For example, pressing A at full
+   speed gives left 15, right 100. Pressing only left or right therefore moves the robot forward in
+   a curve, and reverse + left/right curves backwards.
+   - `ARC_INNER` (0.15 by default) is applied exactly, without being raised to `MIN_DUTY`. Lower it
+     for tighter turns (0 stops the inner wheels completely), or raise it (e.g. 0.3) if the robot
+     struggles to turn that tightly.
    - On a surface where it *can* spin, use `TURN_STYLE = "pivot"`. Spins then run at `PIVOT_MIN_DUTY` (full power).
    - Hardware that limits turning: battery voltage, the L298N's current limit (about 2A per channel,
      shared by 2 motors), and grippy tires.
