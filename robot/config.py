@@ -17,6 +17,10 @@ RIGHT_IN4 = 23  # L298N IN4
 LEFT_ENA = 12   # L298N ENA (remove the ENA jumper)
 RIGHT_ENB = 13  # L298N ENB (remove the ENB jumper)
 
+# True if steering right turns the robot left: the L298N channels are wired to
+# the opposite sides. (INVERT_* and *_TRIM below refer to the real sides.)
+SWAP_SIDES = True
+
 # Flip these if a side drives backwards when you push "forward".
 INVERT_LEFT = False
 INVERT_RIGHT = False
@@ -31,6 +35,11 @@ MAX_DUTY = 1.0
 LEFT_TRIM = 1.0
 RIGHT_TRIM = 1.0
 PWM_FREQUENCY = 1000  # Hz
+
+# Turning in place (one side forward, the other backward) needs a lot of power
+# on a 4WD skid-steer. Spins always get at least this duty (1.0 = full power).
+# Lower it (e.g. 0.8) if it spins too fast.
+PIVOT_MIN_DUTY = 1.0
 
 # --- Safety
 # Motors stop if no drive command arrives for this long (seconds).
@@ -85,6 +94,8 @@ FOLLOW_TURN_GAIN = 0.9     # steering strength per unit of off-centre (cx)
 FOLLOW_MAX_TURN = 0.6      # cap on steering while approaching
 FOLLOW_MIN_PIVOT = 0.4     # smallest turn command that actually rotates a 4WD in place
 FOLLOW_PIVOT_CX = 0.5      # further off-centre than this: stop and turn in place first
+FOLLOW_PIVOT_ON = 0.15     # s: turning in place is done in short full-power pulses...
+FOLLOW_PIVOT_OFF = 0.12    # s: ...with pauses, so it doesn't spin past the target
 FOLLOW_LOST_HOLD = 0.4     # s: brief dropouts (blur) -> just pause
 FOLLOW_LOST_TURN = 1.5     # s: then turn toward where it was last seen
 FOLLOW_SEARCH_TURN = 0.55  # turn strength while searching

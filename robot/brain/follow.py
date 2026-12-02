@@ -120,7 +120,8 @@ class Follower:
             self.state = "search"
             period = config.FOLLOW_SEARCH_STEP + config.FOLLOW_SEARCH_PAUSE
             if (now - self._started) % period < config.FOLLOW_SEARCH_STEP:
-                self._pivot(config.FOLLOW_SEARCH_TURN * (1 if self._last_cx >= 0 else -1))
+                self._pivot(config.FOLLOW_SEARCH_TURN * (1 if self._last_cx >= 0 else -1),
+                            pulsed=False)  # search has its own turn/pause rhythm
             else:
                 self.drive.stop()
         else:
@@ -149,8 +150,15 @@ class Follower:
         turn = _clamp(config.FOLLOW_TURN_GAIN * cx, -config.FOLLOW_MAX_TURN, config.FOLLOW_MAX_TURN)
         self.drive.arcade(throttle, turn, 1.0)
 
-    def _pivot(self, turn):
-        """Turn in place, never weaker than what actually rotates the chassis."""
+    def _pivot(self, turn, pulsed=True):
+        """Turn in place. The drive train gives spins full power (PIVOT_MIN_DUTY),
+        so by default it's done in short pulses with pauses to avoid
+        spinning past the target before the camera catches up."""
+        if pulsed:
+            period = config.FOLLOW_PIVOT_ON + config.FOLLOW_PIVOT_OFF
+            if time.monotonic() % period >= config.FOLLOW_PIVOT_ON:
+                self.drive.stop()
+                return
         if abs(turn) < config.FOLLOW_MIN_PIVOT:
             turn = config.FOLLOW_MIN_PIVOT * (1 if turn >= 0 else -1)
         self.drive.arcade(0.0, turn, 1.0)

@@ -66,8 +66,13 @@ def _shape(value):
 class DriveTrain:
     def __init__(self):
         self._lock = threading.Lock()
-        self.left = _make_motor("left", config.LEFT_IN1, config.LEFT_IN2, config.LEFT_ENA)
-        self.right = _make_motor("right", config.RIGHT_IN3, config.RIGHT_IN4, config.RIGHT_ENB)
+        channel_a = _make_motor("A", config.LEFT_IN1, config.LEFT_IN2, config.LEFT_ENA)
+        channel_b = _make_motor("B", config.RIGHT_IN3, config.RIGHT_IN4, config.RIGHT_ENB)
+        # SWAP_SIDES: the L298N's channel A drives the RIGHT wheels and B the LEFT.
+        if config.SWAP_SIDES:
+            self.left, self.right = channel_b, channel_a
+        else:
+            self.left, self.right = channel_a, channel_b
         self.left_value = 0.0
         self.right_value = 0.0
         self.stop()
@@ -85,6 +90,13 @@ class DriveTrain:
     def tank(self, left, right):
         """Set each side's speed, -1 (full reverse) .. 1 (full forward)."""
         left, right = _shape(left), _shape(right)
+        # Turning in place (sides in opposite directions) drags a 4WD chassis
+        # sideways and needs far more power than driving straight: boost it.
+        if left * right < 0:
+            biggest = max(abs(left), abs(right))
+            if biggest < config.PIVOT_MIN_DUTY:
+                boost = config.PIVOT_MIN_DUTY / biggest
+                left, right = left * boost, right * boost
         left *= max(0.0, min(1.0, config.LEFT_TRIM))
         right *= max(0.0, min(1.0, config.RIGHT_TRIM))
         with self._lock:

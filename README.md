@@ -167,8 +167,13 @@ To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
 1. **Lift the robot so the wheels are off the ground.**
 2. Push forward. If one side spins backwards, set `INVERT_LEFT` or `INVERT_RIGHT` in `robot/config.py`.
    If left and right are swapped, swap the IN1/IN2 wires with IN3/IN4.
-3. If the robot struggles to turn in place (skid-steer 4WD needs a lot of torque), raise `MIN_DUTY` or the turn slider.
-4. **Drive straight:** if one side is faster, put the robot on the floor, drive straight forward,
+3. **Steer right with the joystick.** If the robot turns left, flip `SWAP_SIDES` in `robot/config.py`
+   (it's `True` for this robot). This setting swaps which L298N channel counts as the left side.
+4. **Turning in place** drags a 4WD chassis sideways, so it needs much more power than driving
+   straight. Spins always run at `PIVOT_MIN_DUTY` (full power by default), whatever the speed slider says.
+   If it still can't turn at full power, the cause is hardware, not software: battery voltage, the
+   L298N's current limit (about 2A per channel, shared by 2 motors), or grippy tires.
+5. **Drive straight:** if one side is faster, put the robot on the floor, drive straight forward,
    and lower the faster side's trim (`LEFT_TRIM` / `RIGHT_TRIM`, e.g. 0.9) until it holds a line.
    Adjust in small steps (0.03–0.05).
 
