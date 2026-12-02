@@ -131,10 +131,10 @@ To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
 
   | State | What the robot does |
   |---|---|
-  | Driving to target | Steers to keep the target centered and drives toward it, slowing as it gets bigger. If the target is far to one side, it turns in place first. |
-  | Arrived | Stops once the target fills the "Stop when target fills" size (default 4%). It turns to keep facing the target if it slides sideways. |
+  | Driving to target | Steers to keep the target centered and drives toward it, slowing as it gets bigger. If the target is far to one side, it makes a sharp turn first (an arc, or a spin with `TURN_STYLE = "pivot"`). |
+  | Arrived | Stops once the target fills the "Stop when target fills" size (default 4%). |
   | Lost it, turning back | Briefly turns toward the side where the target was last seen. |
-  | Searching | Turns in short steps, pausing to look. Gives up after 25 s. |
+  | Searching | Turns in short steps, pausing to look. With arc turns this means driving in a slow circle. Gives up after 40 s. |
 
   - **Stopping distance:** hold a block where you want the robot to stop and read **Size** in
     the panel, then set the slider to that. The "Size now vs. stop size" bar fills up as the robot
@@ -147,8 +147,8 @@ To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
     With `SENSOR_ENABLED = True`, the collision guard also limits follow mode.
   - **Tuning** (in `robot/config.py`):
     - If it overshoots or wobbles side to side, lower `FOLLOW_TURN_GAIN`.
-    - If it doesn't rotate when turning in place, raise `FOLLOW_MIN_PIVOT`.
     - If searching turns too far between looks, shorten `FOLLOW_SEARCH_STEP`.
+    - If it searches in circles that are too wide, see `ARC_INNER` in the checklist below.
 - **Distance sensor** (only when `SENSOR_ENABLED = True`): the page shows the distance ahead (also on the video) and a radar view.
   - **Front:** the sensor looks straight ahead. This is the default.
   - **Sweep:** the servo scans 0–180° and draws a map of what's around. It takes about 2 s per pass.
@@ -169,10 +169,16 @@ To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
    If left and right are swapped, swap the IN1/IN2 wires with IN3/IN4.
 3. **Steer right with the joystick.** If the robot turns left, flip `SWAP_SIDES` in `robot/config.py`
    (it's `True` for this robot). This setting swaps which L298N channel counts as the left side.
-4. **Turning in place** drags a 4WD chassis sideways, so it needs much more power than driving
-   straight. Spins always run at `PIVOT_MIN_DUTY` (full power by default), whatever the speed slider says.
-   If it still can't turn at full power, the cause is hardware, not software: battery voltage, the
-   L298N's current limit (about 2A per channel, shared by 2 motors), or grippy tires.
+4. **Turning:** spinning in place drags a 4WD chassis sideways, and on this robot's floor it can't
+   manage that even at full power. So `TURN_STYLE = "arc"` (the default) never spins on the spot.
+   A sharp turn becomes a forward arc: the outer side runs at about 90% (`ARC_OUTER_MIN`), and the
+   inner side runs slower in the same direction. Pressing only left or right therefore moves the
+   robot forward in a curve, and reverse + left/right curves backwards.
+   - For **tighter turns**, lower `ARC_INNER` (0.3 by default; 0 stops the inner wheels completely).
+     If the robot stops turning at that setting, raise it again.
+   - On a surface where it *can* spin, use `TURN_STYLE = "pivot"`. Spins then run at `PIVOT_MIN_DUTY` (full power).
+   - Hardware that limits turning: battery voltage, the L298N's current limit (about 2A per channel,
+     shared by 2 motors), and grippy tires.
 5. **Drive straight:** if one side is faster, put the robot on the floor, drive straight forward,
    and lower the faster side's trim (`LEFT_TRIM` / `RIGHT_TRIM`, e.g. 0.9) until it holds a line.
    Adjust in small steps (0.03–0.05).

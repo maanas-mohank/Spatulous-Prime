@@ -110,7 +110,20 @@ class DriveTrain:
         right = throttle - turn
         biggest = max(1.0, abs(left), abs(right))  # keep the ratio, don't clip
         max_speed = max(0.0, min(1.0, max_speed))
-        self.tank(left / biggest * max_speed, right / biggest * max_speed)
+        left, right = left / biggest * max_speed, right / biggest * max_speed
+        if config.TURN_STYLE == "arc" and turn and left * right <= 0:
+            left, right = self._arc(throttle, turn, max(abs(left), abs(right)))
+        self.tank(left, right)
+
+    @staticmethod
+    def _arc(throttle, turn, magnitude):
+        """Turn a spin (sides in opposite directions) into an arc: the outer
+        side drives, the inner side follows slowly in the same direction."""
+        direction = -1.0 if throttle < 0 else 1.0
+        outer = direction * max(magnitude, config.ARC_OUTER_MIN)
+        inner = outer * config.ARC_INNER
+        # Turning right going forward: the left side is the outer side.
+        return (outer, inner) if turn > 0 else (inner, outer)
 
     def stop(self):
         with self._lock:

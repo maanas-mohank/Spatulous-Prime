@@ -131,7 +131,9 @@ class Follower:
         # Arrived, with hysteresis so it doesn't creep back and forth at the line.
         if area >= self.arrive or (self.state == "arrived" and area >= self.arrive * 0.75):
             self.state = "arrived"
-            if abs(cx) > 0.35:  # keep facing it if it slides sideways
+            # Keep facing it if it slides sideways -- only when the robot can
+            # turn on the spot (an arc turn would drive into the target).
+            if config.TURN_STYLE == "pivot" and abs(cx) > 0.35:
                 self._pivot(config.FOLLOW_MIN_PIVOT * (1 if cx > 0 else -1))
             else:
                 self.drive.stop()
@@ -151,9 +153,10 @@ class Follower:
         self.drive.arcade(throttle, turn, 1.0)
 
     def _pivot(self, turn, pulsed=True):
-        """Turn in place. The drive train gives spins full power (PIVOT_MIN_DUTY),
-        so by default it's done in short pulses with pauses to avoid
-        spinning past the target before the camera catches up."""
+        """Sharp turn: a spin in place (TURN_STYLE "pivot") or a tight forward
+        arc (TURN_STYLE "arc" -- the drive train converts it). Turns get lots of
+        power, so by default they're done in short pulses with pauses, so the
+        robot doesn't swing past the target before the camera catches up."""
         if pulsed:
             period = config.FOLLOW_PIVOT_ON + config.FOLLOW_PIVOT_OFF
             if time.monotonic() % period >= config.FOLLOW_PIVOT_ON:

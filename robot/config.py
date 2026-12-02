@@ -36,9 +36,16 @@ LEFT_TRIM = 1.0
 RIGHT_TRIM = 1.0
 PWM_FREQUENCY = 1000  # Hz
 
-# Turning in place (one side forward, the other backward) needs a lot of power
-# on a 4WD skid-steer. Spins always get at least this duty (1.0 = full power).
-# Lower it (e.g. 0.8) if it spins too fast.
+# How the robot turns:
+#   "arc"   - never spins on the spot: sharp turns become forward arcs (outer
+#             side fast, inner side slow, both the same direction). Use this
+#             when the robot can't turn in place on your floor.
+#   "pivot" - sharp turns spin in place (one side forward, the other back).
+TURN_STYLE = "arc"
+ARC_INNER = 0.3      # inner side speed as a fraction of the outer side (0 = stopped)
+ARC_OUTER_MIN = 0.9  # outer side power in a sharp arc (needs a lot to drag the inner wheels)
+
+# Pivot style only: spins always get at least this duty (1.0 = full power).
 PIVOT_MIN_DUTY = 1.0
 
 # --- Safety
@@ -101,7 +108,7 @@ FOLLOW_LOST_TURN = 1.5     # s: then turn toward where it was last seen
 FOLLOW_SEARCH_TURN = 0.55  # turn strength while searching
 FOLLOW_SEARCH_STEP = 0.3   # s of turning per search step...
 FOLLOW_SEARCH_PAUSE = 0.6  # s ...then pause so the camera gets a sharp look
-FOLLOW_SEARCH_TIMEOUT = 25 # s without seeing the target -> give up and stop
+FOLLOW_SEARCH_TIMEOUT = 40 # s without seeing the target -> give up and stop
 FOLLOW_HEARTBEAT_TIMEOUT = 1.0  # s without hearing from the page -> stop following
 
 # --- Web server
