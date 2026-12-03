@@ -124,8 +124,10 @@ Write-Host ""
 Write-Host "Connecting to $PiUser@$ip ..."
 # HostKeyAlias: the Pi's SSH key is remembered by name, so a new IP address on
 # a new network doesn't trigger "host key changed" warnings.
-$remote = 'if [ -f ~/Spatulous-Prime/start.sh ]; then bash ~/Spatulous-Prime/start.sh; ' +
-          'else cd ~/Spatulous-Prime && exec .venv/bin/python -m robot.main; fi'
+# (Keep the robot's own command line out of this string: start.sh stops
+# anything that looks like an old copy of the robot.)
+$remote = 'if [ -f ~/Spatulous-Prime/start.sh ]; then exec bash ~/Spatulous-Prime/start.sh; ' +
+          'else echo start.sh not found. On the Pi, run git pull in the Spatulous-Prime folder first.; fi'
 $ErrorActionPreference = 'Continue'
 ssh -t -o ConnectTimeout=10 -o "HostKeyAlias=$PiHost" "$PiUser@$ip" $remote
 

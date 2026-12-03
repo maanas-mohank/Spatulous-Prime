@@ -7,9 +7,12 @@
 
 cd "$(dirname "$0")" || exit 1
 
-if pgrep -f "python -m robot.main" >/dev/null; then
+# Only match commands that *start* with python (".venv/bin/python -m robot.main"),
+# not a shell or ssh session whose command line merely mentions it.
+OLD='^[^ ]*python[0-9.]* -m robot\.main'
+if pgrep -f "$OLD" >/dev/null; then
     echo "Stopping an old copy of the robot program..."
-    pkill -9 -f "python -m robot.main"
+    pkill -9 -f "$OLD"
     sleep 1
 fi
 
