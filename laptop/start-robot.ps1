@@ -1,12 +1,13 @@
 # Start the robot from a Windows laptop, on whatever network you're on.
 # Run via start-robot.cmd (double-click), which calls this script.
 #
-#  1. Finds the Pi's IPv4 address on the current network:
-#       - by name (RPi.local)  -> the address the last time it worked
-#       -> scanning the local network for a Raspberry Pi running SSH
+#  1. Finds an address of the Pi that actually answers on this network:
+#       - by name (RPi.local): its IPv4 address, else its IPv6 address
+#         (some hotspots only pass one of the two)
+#       -> the address the last time it worked
+#       -> scanning the local IPv4 network for a Raspberry Pi running SSH
 #  2. Connects over SSH and starts the robot (~/Spatulous-Prime/start.sh)
-#  3. Opens the website by IP address (not by name: names can resolve to an
-#     IPv6 address the robot's web server doesn't listen on) once it's up.
+#  3. Opens the website by that address once it's up.
 #
 # -FindOnly: just find and print the Pi's address, don't start anything.
 
@@ -21,19 +22,30 @@ $ErrorActionPreference = 'Stop'
 $cacheFile = Join-Path $PSScriptRoot 'last-pi-ip.txt'
 
 function Test-Port([string]$ip, [int]$port, [int]$timeoutMs = 1500) {
-    $c = New-Object Net.Sockets.TcpClient
-    try { return ($c.ConnectAsync($ip, $port).Wait($timeoutMs) -and $c.Connected) }
-    catch { return $false }
-    finally { $c.Close() }
+    try {
+        $addr = [Net.IPAddress]::Parse($ip)
+        $c = New-Object Net.Sockets.TcpClient($addr.AddressFamily)
+        try { return ($c.ConnectAsync($addr, $port).Wait($timeoutMs) -and $c.Connected) }
+        finally { $c.Close() }
+    } catch { return $false }
 }
 
-function Resolve-IPv4([string]$name) {
-    if ($name -match '^\d{1,3}(\.\d{1,3}){3}$') { return $name }
+function Resolve-PiAddresses([string]$name) {
+    # IPv4 addresses first, then IPv6 (some networks only pass one of them).
+    $parsed = $null
+    if ([Net.IPAddress]::TryParse($name, [ref]$parsed)) { return @($name) }
+    $v4 = @(); $v6 = @()
     try {
-        return Resolve-DnsName $name -Type A -ErrorAction Stop |
-            Where-Object { $_.IPAddress -match '^\d{1,3}(\.\d{1,3}){3}$' } |
-            Select-Object -ExpandProperty IPAddress -First 1
-    } catch { return $null }
+        foreach ($r in (Resolve-DnsName $name -ErrorAction Stop)) {
+            if ($r.Type -eq 'A') { $v4 += $r.IPAddress }
+            elseif ($r.Type -eq 'AAAA' -and $r.IPAddress -notlike 'fe80*') { $v6 += $r.IPAddress }
+        }
+    } catch { }
+    return @($v4 + $v6 | Select-Object -Unique)
+}
+
+function Format-UrlHost([string]$ip) {
+    if ($ip.Contains(':')) { return "[$ip]" } else { return $ip }
 }
 
 function Find-PiByScan {
@@ -73,8 +85,9 @@ function Find-PiByScan {
 # ---- 1. find the Pi -----------------------------------------------------
 Write-Host "Looking for the Pi ($PiHost) on this network..."
 $ip = $null
-$candidate = Resolve-IPv4 $PiHost
-if ($candidate -and (Test-Port $candidate 22)) { $ip = $candidate; Write-Host "  found by name: $ip" }
+foreach ($candidate in (Resolve-PiAddresses $PiHost)) {
+    if (Test-Port $candidate 22) { $ip = $candidate; Write-Host "  found by name: $ip"; break }
+}
 
 if (-not $ip -and (Test-Path $cacheFile)) {
     $candidate = (Get-Content $cacheFile -Raw).Trim()
@@ -103,7 +116,7 @@ if (-not $ip) {
 }
 Set-Content -Path $cacheFile -Value $ip
 
-$url = "http://${ip}:$Port/"
+$url = "http://$(Format-UrlHost $ip):$Port/"
 Write-Host ""
 Write-Host "Robot website: $url" -ForegroundColor Green
 Write-Host "  (open the same address on your phone; it's also copied to the clipboard)"
