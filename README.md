@@ -91,16 +91,40 @@ Check that the camera is detected: `v4l2-ctl --list-devices` (install with `sudo
 
 ## Run
 
+**From a Windows laptop (easiest):** double-click [laptop/start-robot.cmd](laptop/start-robot.cmd),
+or run it from a terminal. It works on any Wi-Fi or hotspot, as long as the laptop and the Pi are
+on the same one:
+
+1. It finds the Pi's IP address. It tries the name `RPi.local` first, then the address that worked
+   last time, then scans the network for a Raspberry Pi.
+2. It connects over SSH and starts the robot.
+3. It opens `http://<Pi's IP>:8000` in your browser once the robot is ready. The address is also
+   copied to the clipboard, so you can paste it on your phone.
+
+To stop the robot, press Ctrl+C in that window or close it. Options:
+`start-robot.cmd -PiHost 192.168.1.50` uses a fixed address, `-PiUser` sets a different username,
+and `-FindOnly` just prints the Pi's address.
+
+If it can't find the Pi, first check that both are on the same network. Some school, office and
+public Wi-Fi networks block devices from talking to each other ("client isolation"). Use a phone
+hotspot there instead.
+
+**On the Pi (over SSH):**
+
 ```bash
-cd ~/Spatulous-Prime
-.venv/bin/python -m robot.main
+~/Spatulous-Prime/start.sh
 ```
 
-Then open `http://<pi-ip>:8000` on your phone or laptop.
+It stops any old copy first, then prints the website address, e.g. `http://RPi.local:8000`.
+Open that address on your phone or laptop. Stopping the old copy matters: a copy paused with
+Ctrl+**Z** keeps holding the motor pins, and a new copy then fails with "GPIO busy". Always stop the
+robot with Ctrl+**C**.
+
+(`start.sh` just runs `.venv/bin/python -m robot.main` from the project folder.)
 
 **Finding the Pi on a phone hotspot:** the hotspot's settings list connected devices and their IPs.
-On the Pi, `hostname -I` prints its IP. `http://raspberrypi.local:8000` works from most laptops but
-often not from Android phones.
+On the Pi, `hostname -I` prints its IP. `http://RPi.local:8000` works from most laptops but
+often not from Android phones, so use the IP there.
 
 To start it on boot, see [deploy/spatulous.service](deploy/spatulous.service).
 
@@ -200,6 +224,9 @@ floor, so you can try color tracking without the robot.
 ## Layout
 
 ```
+start.sh                start the robot on the Pi (stops old copies first)
+laptop/start-robot.cmd  Windows: find the Pi, start the robot over SSH, open the website
+laptop/start-robot.ps1  (the script start-robot.cmd runs)
 robot/
 ├── config.py           pins, speeds, timeouts
 ├── main.py             entry point

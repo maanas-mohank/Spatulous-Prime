@@ -1,0 +1,6 @@
+# Shell scripts run on the Pi: always store them with Linux line endings.
+*.sh text eol=lf
+# Windows batch files need Windows line endings.
+*.cmd text eol=crlf
+# PowerShell scripts: Windows line endings.
+*.ps1 text eol=crlf

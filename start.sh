@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Start the robot on the Pi:  ~/Spatulous-Prime/start.sh
+# - stops any old copy first (including one paused with Ctrl+Z), which
+#   otherwise holds the GPIO pins and causes "GPIO busy"
+# - prints the website address
+# Stop the robot with Ctrl+C.
+
+cd "$(dirname "$0")" || exit 1
+
+if pgrep -f "python -m robot.main" >/dev/null; then
+    echo "Stopping an old copy of the robot program..."
+    pkill -9 -f "python -m robot.main"
+    sleep 1
+fi
+
+PORT="${ROBOT_PORT:-8000}"
+echo "Robot website (open on a phone or laptop on the same Wi-Fi):"
+echo "  http://$(hostname).local:$PORT"
+for ip in $(hostname -I); do
+    case "$ip" in
+        *:*) ;;                       # skip IPv6
+        *) echo "  http://$ip:$PORT" ;;
+    esac
+done
+echo "Press Ctrl+C to stop the robot."
+echo
+
+exec .venv/bin/python -m robot.main

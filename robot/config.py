@@ -113,5 +113,8 @@ FOLLOW_SEARCH_TIMEOUT = 40 # s without seeing the target -> give up and stop
 FOLLOW_HEARTBEAT_TIMEOUT = 1.0  # s without hearing from the page -> stop following
 
 # --- Web server
-HOST = "0.0.0.0"
+# "::" listens on IPv6 *and* IPv4, so http://RPi.local:8000 works even when the
+# name resolves to the Pi's IPv6 address (common on phone hotspots and new
+# Wi-Fi). Falls back to IPv4 only ("0.0.0.0") if the Pi has IPv6 turned off.
+HOST = os.environ.get("ROBOT_HOST", "::")
 PORT = int(os.environ.get("ROBOT_PORT", "8000"))
